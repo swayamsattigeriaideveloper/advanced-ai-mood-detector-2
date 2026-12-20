@@ -1,0 +1,432 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Hardened Global Helpers ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrapOwner() {
+      return isVerified() && request.auth.token.email == 'sssattigeri@gmail.com';
+    }
+
+    function getUserRole() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : 'customer';
+    }
+
+    function isAdmin() {
+      return isVerified() && (isBootstrapOwner() || getUserRole() == 'admin');
+    }
+
+    function isStaff() {
+      return isVerified() && (isBootstrapOwner() || getUserRole() == 'staff' || getUserRole() == 'admin');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalUrl(val, maxLen) {
+      return val is string && val.size() <= maxLen &&
+        (val.size() == 0 || val.matches('^https://.*'));
+    }
+
+    function isValidBoundedStringArray(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen &&
+        (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 200));
+    }
+
+    function isValidEmotionScore(scores, key) {
+      return key in scores && scores[key] is number && scores[key] >= 0 && scores[key] <= 100;
+    }
+
+    function isValidEmotionScores(scores) {
+      return scores is map &&
+        scores.keys().hasAll(['joy', 'calm', 'curiosity', 'surprise', 'sadness', 'anger', 'anxiety', 'fatigue']) &&
+        scores.keys().hasOnly(['joy', 'calm', 'curiosity', 'surprise', 'sadness', 'anger', 'anxiety', 'fatigue']) &&
+        isValidEmotionScore(scores, 'joy') &&
+        isValidEmotionScore(scores, 'calm') &&
+        isValidEmotionScore(scores, 'curiosity') &&
+        isValidEmotionScore(scores, 'surprise') &&
+        isValidEmotionScore(scores, 'sadness') &&
+        isValidEmotionScore(scores, 'anger') &&
+        isValidEmotionScore(scores, 'anxiety') &&
+        isValidEmotionScore(scores, 'fatigue');
+    }
+
+    function isValidUserProfile(data) {
+      return isValidId(data.uid) &&
+        isValidString(data.displayName, 1, 120) &&
+        isValidString(data.email, 3, 200) &&
+        data.role in ['customer', 'staff', 'admin'] &&
+        isValidString(data.preferredLanguage, 2, 64) &&
+        data.defaultShareWithStaff is bool &&
+        (!('photoURL' in data) || isValidOptionalUrl(data.photoURL, 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMoodEntry(data) {
+      return isValidId(data.id) &&
+        isValidId(data.userId) &&
+        isValidString(data.authorName, 1, 120) &&
+        data.modality in ['text', 'facial', 'voice', 'multimodal'] &&
+        isValidString(data.language, 2, 64) &&
+        isValidString(data.detectedLanguage, 2, 64) &&
+        isValidString(data.primaryMood, 1, 48) &&
+        data.moodCategory in ['positive', 'neutral', 'challenging', 'stressed'] &&
+        data.confidence is number && data.confidence >= 0 && data.confidence <= 100 &&
+        data.valence is number && data.valence >= -100 && data.valence <= 100 &&
+        data.arousal is number && data.arousal >= 0 && data.arousal <= 100 &&
+        isValidString(data.summary, 1, 1200) &&
+        isValidString(data.excerpt, 0, 500) &&
+        isValidString(data.recommendation, 0, 600) &&
+        isValidBoundedStringArray(data.linguisticCues, 8) &&
+        isValidBoundedStringArray(data.facialCues, 8) &&
+        isValidBoundedStringArray(data.vocalCues, 8) &&
+        isValidEmotionScores(data.emotionScores) &&
+        data.shareWithStaff is bool &&
+        data.needsFollowUp is bool &&
+        data.reviewStatus in ['none', 'pending', 'reviewed', 'resolved'] &&
+        isValidString(data.staffNote, 0, 600) &&
+        isValidString(data.reviewedBy, 0, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVoiceConversation(data) {
+      return isValidId(data.id) &&
+        isValidId(data.userId) &&
+        isValidString(data.title, 1, 140) &&
+        isValidString(data.language, 2, 64) &&
+        data.turnCount is int && data.turnCount >= 0 && data.turnCount <= 500 &&
+        isValidString(data.latestMood, 1, 48) &&
+        data.avgValence is number && data.avgValence >= -100 && data.avgValence <= 100 &&
+        data.shareWithStaff is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVoiceTurn(data) {
+      return isValidId(data.id) &&
+        isValidId(data.convId) &&
+        isValidId(data.userId) &&
+        data.role in ['user', 'assistant'] &&
+        isValidString(data.transcript, 1, 1500) &&
+        isValidString(data.detectedMood, 0, 48) &&
+        data.valence is number && data.valence >= -100 && data.valence <= 100 &&
+        isValidString(data.vocalTone, 0, 160) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return isValidId(data.id) &&
+        isValidId(data.actorUid) &&
+        isValidString(data.actorName, 1, 120) &&
+        isValidString(data.targetUid, 0, 128) &&
+        data.action in ['role_updated', 'entry_reviewed', 'report_exported', 'settings_updated'] &&
+        isValidString(data.detail, 1, 400) &&
+        data.createdAt is timestamp;
+    }
+
+    // ---------- /users/{userId} (PII Isolated to Owner & Admin) ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isVerified() &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'preferredLanguage', 'defaultShareWithStaff', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'role', 'preferredLanguage', 'defaultShareWithStaff', 'createdAt', 'updatedAt']) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        (incoming().role == 'customer' || (incoming().role == 'admin' && isBootstrapOwner())) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isVerified() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action 1: Owner updates own non-RBAC preferences
+          (isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'preferredLanguage', 'defaultShareWithStaff', 'updatedAt'])) ||
+          // Action 2: Admin updates RBAC role or profile metadata
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'preferredLanguage', 'defaultShareWithStaff', 'updatedAt']))
+        );
+
+      allow delete: if false;
+
+      // ---------- /users/{userId}/streakGoals/{goalId} ----------
+      match /streakGoals/{goalId} {
+        allow get: if isValidId(userId) && isValidId(goalId) && isVerified() && isOwner(userId);
+        allow list: if isValidId(userId) && isVerified() && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(goalId) && isVerified() && isOwner(userId) &&
+          incoming().keys().hasAll(['ownerId', 'title', 'description', 'targetStreak', 'rewardTheme', 'status', 'isPrimary', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'title', 'description', 'targetStreak', 'rewardTheme', 'status', 'isPrimary', 'completedAt', 'createdAt', 'updatedAt']) &&
+          incoming().ownerId == request.auth.uid &&
+          isValidString(incoming().title, 1, 80) &&
+          isValidString(incoming().description, 1, 240) &&
+          incoming().targetStreak is int && incoming().targetStreak >= 1 && incoming().targetStreak <= 1000 &&
+          incoming().rewardTheme in ['affirmation', 'gratitude', 'ritual', 'inspiration', 'sunrise'] &&
+          incoming().status == 'active' &&
+          incoming().isPrimary is bool &&
+          !('completedAt' in incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(goalId) && isVerified() && isOwner(userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().status == 'active' &&
+          (
+            (incoming().status == 'active' &&
+              !('completedAt' in incoming()) &&
+              incoming().isPrimary is bool &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['isPrimary', 'title', 'description', 'targetStreak', 'rewardTheme', 'updatedAt'])) ||
+            (incoming().status == 'completed' &&
+              incoming().completedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'isPrimary', 'completedAt', 'updatedAt']))
+          );
+
+        allow delete: if isValidId(userId) && isValidId(goalId) && isVerified() && isOwner(userId);
+      }
+
+      // ---------- /users/{userId}/positivityRewards/{rewardId} ----------
+      match /positivityRewards/{rewardId} {
+        allow get: if isValidId(userId) && isValidId(rewardId) && isVerified() && isOwner(userId);
+        allow list: if isValidId(userId) && isVerified() && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(rewardId) && isVerified() && isOwner(userId) &&
+          incoming().keys().hasAll(['ownerId', 'goalId', 'goalTitle', 'streakAchieved', 'title', 'affirmation', 'quote', 'quoteAuthor', 'microAction', 'gratitudePrompt', 'imageKey', 'isFavorite', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'goalId', 'goalTitle', 'streakAchieved', 'title', 'affirmation', 'quote', 'quoteAuthor', 'microAction', 'gratitudePrompt', 'imageKey', 'isFavorite', 'createdAt', 'updatedAt']) &&
+          incoming().ownerId == request.auth.uid &&
+          isValidId(incoming().goalId) &&
+          isValidString(incoming().goalTitle, 1, 80) &&
+          incoming().streakAchieved is int && incoming().streakAchieved >= 1 && incoming().streakAchieved <= 100000 &&
+          isValidString(incoming().title, 1, 100) &&
+          isValidString(incoming().affirmation, 1, 400) &&
+          isValidString(incoming().quote, 1, 300) &&
+          isValidString(incoming().quoteAuthor, 1, 80) &&
+          isValidString(incoming().microAction, 1, 300) &&
+          isValidString(incoming().gratitudePrompt, 1, 300) &&
+          incoming().imageKey in ['sunrise', 'hearth', 'botanical', 'lantern'] &&
+          incoming().isFavorite is bool &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(rewardId) && isVerified() && isOwner(userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().goalId == existing().goalId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().isFavorite is bool &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['isFavorite', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(rewardId) && isVerified() && isOwner(userId);
+      }
+    }
+
+    // ---------- /moodEntries/{entryId} ----------
+    match /moodEntries/{entryId} {
+      allow get: if isValidId(entryId) && isVerified() && (
+        existing().userId == request.auth.uid ||
+        isAdmin() ||
+        (isStaff() && existing().shareWithStaff == true)
+      );
+
+      allow list: if isVerified() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin() ||
+        (isStaff() && resource.data.shareWithStaff == true)
+      );
+
+      allow create: if isValidId(entryId) &&
+        isVerified() &&
+        isValidMoodEntry(incoming()) &&
+        incoming().keys().hasAll([
+          'id', 'userId', 'authorName', 'modality', 'language', 'detectedLanguage',
+          'primaryMood', 'moodCategory', 'confidence', 'valence', 'arousal',
+          'summary', 'excerpt', 'recommendation', 'linguisticCues', 'facialCues',
+          'vocalCues', 'emotionScores', 'shareWithStaff', 'needsFollowUp',
+          'reviewStatus', 'staffNote', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'id', 'userId', 'authorName', 'modality', 'language', 'detectedLanguage',
+          'primaryMood', 'moodCategory', 'confidence', 'valence', 'arousal',
+          'summary', 'excerpt', 'recommendation', 'linguisticCues', 'facialCues',
+          'vocalCues', 'emotionScores', 'shareWithStaff', 'needsFollowUp',
+          'reviewStatus', 'staffNote', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().id == entryId &&
+        incoming().userId == request.auth.uid &&
+        incoming().reviewStatus in ['none', 'pending'] &&
+        incoming().staffNote == '' &&
+        incoming().reviewedBy == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(entryId) &&
+        isVerified() &&
+        isValidMoodEntry(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action 1: Owner updates sharing consent or requests follow-up
+          (existing().userId == request.auth.uid &&
+            incoming().staffNote == existing().staffNote &&
+            incoming().reviewedBy == existing().reviewedBy &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['shareWithStaff', 'needsFollowUp', 'updatedAt'])) ||
+          // Action 2: Staff or Admin reviews consenting entry
+          ((isAdmin() || (isStaff() && existing().shareWithStaff == true)) &&
+            existing().reviewStatus != 'resolved' &&
+            incoming().reviewedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reviewStatus', 'staffNote', 'reviewedBy', 'needsFollowUp', 'updatedAt'])) ||
+          // Action 3: Admin override (can reopen or correct resolved items)
+          (isAdmin() &&
+            incoming().reviewedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reviewStatus', 'staffNote', 'reviewedBy', 'needsFollowUp', 'shareWithStaff', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(entryId) && isVerified() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // ---------- /voiceConversations/{convId} ----------
+    match /voiceConversations/{convId} {
+      allow get: if isValidId(convId) && isVerified() && (
+        existing().userId == request.auth.uid ||
+        isAdmin() ||
+        (isStaff() && existing().shareWithStaff == true)
+      );
+
+      allow list: if isVerified() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin() ||
+        (isStaff() && resource.data.shareWithStaff == true)
+      );
+
+      allow create: if isValidId(convId) &&
+        isVerified() &&
+        isValidVoiceConversation(incoming()) &&
+        incoming().keys().hasAll(['id', 'userId', 'title', 'language', 'turnCount', 'latestMood', 'avgValence', 'shareWithStaff', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['id', 'userId', 'title', 'language', 'turnCount', 'latestMood', 'avgValence', 'shareWithStaff', 'createdAt', 'updatedAt']) &&
+        incoming().id == convId &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(convId) &&
+        isVerified() &&
+        isValidVoiceConversation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().userId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'turnCount', 'latestMood', 'avgValence', 'shareWithStaff', 'updatedAt']);
+
+      allow delete: if isValidId(convId) && isVerified() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+
+      // Master Gate on subcollection turns
+      match /turns/{turnId} {
+        function parentConv() {
+          return get(/databases/$(database)/documents/voiceConversations/$(convId)).data;
+        }
+
+        allow get: if isValidId(convId) && isValidId(turnId) && isVerified() && (
+          parentConv().userId == request.auth.uid ||
+          isAdmin() ||
+          (isStaff() && parentConv().shareWithStaff == true)
+        );
+
+        allow list: if isValidId(convId) && isVerified() && (
+          parentConv().userId == request.auth.uid ||
+          isAdmin() ||
+          (isStaff() && parentConv().shareWithStaff == true)
+        );
+
+        allow create: if isValidId(convId) && isValidId(turnId) &&
+          isVerified() &&
+          exists(/databases/$(database)/documents/voiceConversations/$(convId)) &&
+          parentConv().userId == request.auth.uid &&
+          isValidVoiceTurn(incoming()) &&
+          incoming().keys().hasAll(['id', 'convId', 'userId', 'role', 'transcript', 'detectedMood', 'valence', 'vocalTone', 'createdAt']) &&
+          incoming().keys().hasOnly(['id', 'convId', 'userId', 'role', 'transcript', 'detectedMood', 'valence', 'vocalTone', 'createdAt']) &&
+          incoming().id == turnId &&
+          incoming().convId == convId &&
+          incoming().userId == request.auth.uid &&
+          incoming().createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- /auditLogs/{logId} (Immutable RBAC & Review Trail) ----------
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(logId) &&
+        isVerified() &&
+        isValidAuditLog(incoming()) &&
+        incoming().keys().hasAll(['id', 'actorUid', 'actorName', 'targetUid', 'action', 'detail', 'createdAt']) &&
+        incoming().keys().hasOnly(['id', 'actorUid', 'actorName', 'targetUid', 'action', 'detail', 'createdAt']) &&
+        incoming().id == logId &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (
+          isAdmin() ||
+          (isStaff() && incoming().action in ['entry_reviewed', 'report_exported']) ||
+          (incoming().action == 'report_exported' && incoming().targetUid == request.auth.uid)
+        );
+
+      allow update, delete: if false;
+    }
+  }
+}

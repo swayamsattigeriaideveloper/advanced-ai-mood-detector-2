@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user account and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["customer", "staff", "admin"] },
+        "preferredLanguage": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "defaultShareWithStaff": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "preferredLanguage", "defaultShareWithStaff", "createdAt", "updatedAt"]
+    },
+    "MoodEntry": {
+      "title": "Mood Entry",
+      "description": "AI-analyzed mood assessment derived from text, facial expression, voice audio, or multimodal input.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "modality": { "type": "string", "enum": ["text", "facial", "voice", "multimodal"] },
+        "language": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "detectedLanguage": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "primaryMood": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "moodCategory": { "type": "string", "enum": ["positive", "neutral", "challenging", "stressed"] },
+        "confidence": { "type": "number" },
+        "valence": { "type": "number" },
+        "arousal": { "type": "number" },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "excerpt": { "type": "string", "maxLength": 500 },
+        "recommendation": { "type": "string", "maxLength": 600 },
+        "linguisticCues": { "type": "array", "description": "Up to 8 detected text/language cues" },
+        "facialCues": { "type": "array", "description": "Up to 8 detected facial micro-expression cues" },
+        "vocalCues": { "type": "array", "description": "Up to 8 detected vocal prosody cues" },
+        "emotionScores": { "type": "object", "description": "Map of 8 numeric emotion scores from 0 to 100" },
+        "shareWithStaff": { "type": "boolean" },
+        "needsFollowUp": { "type": "boolean" },
+        "reviewStatus": { "type": "string", "enum": ["none", "pending", "reviewed", "resolved"] },
+        "staffNote": { "type": "string", "maxLength": 600 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "userId", "authorName", "modality", "language", "detectedLanguage",
+        "primaryMood", "moodCategory", "confidence", "valence", "arousal",
+        "summary", "excerpt", "recommendation", "linguisticCues", "facialCues",
+        "vocalCues", "emotionScores", "shareWithStaff", "needsFollowUp",
+        "reviewStatus", "staffNote", "reviewedBy", "createdAt", "updatedAt"
+      ]
+    },
+    "VoiceConversation": {
+      "title": "Voice Conversation",
+      "description": "Metadata for an audio mood-tracking conversation session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "language": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "turnCount": { "type": "integer" },
+        "latestMood": { "type": "string", "maxLength": 48 },
+        "avgValence": { "type": "number" },
+        "shareWithStaff": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "language", "turnCount", "latestMood", "avgValence", "shareWithStaff", "createdAt", "updatedAt"]
+    },
+    "VoiceTurn": {
+      "title": "Voice Turn",
+      "description": "Single spoken message or AI response within a voice conversation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "convId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "transcript": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "detectedMood": { "type": "string", "maxLength": 48 },
+        "valence": { "type": "number" },
+        "vocalTone": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "convId", "userId", "role", "transcript", "detectedMood", "valence", "vocalTone", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Immutable record of RBAC role modifications, staff reviews, and report exports.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "enum": ["role_updated", "entry_reviewed", "report_exported", "settings_updated"] },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorName", "targetUid", "action", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles containing email (PII restricted to owner and admin) and RBAC role."
+    },
+    "/moodEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/MoodEntry" },
+      "description": "Mood analyses scoped to owner, consenting staff review, and admin analytics."
+    },
+    "/voiceConversations/{convId}": {
+      "schema": { "$ref": "#/entities/VoiceConversation" },
+      "description": "Saved voice conversation sessions for audio mood tracking."
+    },
+    "/voiceConversations/{convId}/turns/{turnId}": {
+      "schema": { "$ref": "#/entities/VoiceTurn" },
+      "description": "Individual spoken turns and AI voice replies inside a conversation."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable admin audit log for RBAC and review actions."
+    }
+  }
+}

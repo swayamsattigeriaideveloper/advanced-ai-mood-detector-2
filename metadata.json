@@ -1,0 +1,6 @@
+{
+  "name": "Advanced AI Mood Tracker",
+  "description": "Multimodal AI mood tracking workspace analyzing language, facial expressions, and voice conversations with analytics trends, exportable reports, dark mode, and Customer, Staff, and Admin RBAC dashboards.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
